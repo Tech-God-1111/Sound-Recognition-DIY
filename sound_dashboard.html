@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sound Security Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #0c2461 0%, #1e3799 100%);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+        .navbar {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .sound-level {
+            font-size: 3rem;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+        }
+        .threshold-indicator {
+            position: relative;
+            height: 300px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .sound-bar {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            background: linear-gradient(to top, #00b09b, #96c93d);
+            transition: height 0.5s ease;
+        }
+        .threshold-line {
+            position: absolute;
+            width: 100%;
+            border-top: 3px dashed #ff4757;
+            z-index: 10;
+        }
+        .alert-pulse {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 71, 87, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0); }
+        }
+        .log-entry {
+            padding: 10px 15px;
+            margin: 5px 0;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            border-left: 4px solid;
+            transition: all 0.3s;
+        }
+        .log-entry:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(5px);
+        }
+        .log-alert {
+            border-left-color: #ff4757;
+        }
+        .log-warning {
+            border-left-color: #ffa502;
+        }
+        .log-info {
+            border-left-color: #2ed573;
+        }
+        .btn-glass {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            transition: all 0.3s;
+        }
+        .btn-glass:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+        .chart-container {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 20px;
+        }
+        .control-btn {
+            padding: 15px;
+            font-size: 1.2rem;
+            border-radius: 10px;
+            transition: all 0.3s;
+        }
+        .control-btn:hover {
+            transform: scale(1.05);
+        }
+        .recording-item {
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            margin: 5px 0;
+        }
+        .recording-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        .volume-wave {
+            display: flex;
+            align-items: flex-end;
+            height: 50px;
+            gap: 2px;
+        }
+        .volume-bar {
+            width: 3px;
+            background: #00b894;
+            border-radius: 2px;
+            animation: wave 1.5s infinite ease-in-out;
+        }
+        @keyframes wave {
+            0%, 100% { transform: scaleY(0.3); }
+            50% { transform: scaleY(1); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-volume-up me-2"></i>
+                Sound Security System
+            </a>
+            <div class="d-flex align-items-center">
+                <div class="me-3">
+                    <span id="statusIndicator" class="badge bg-success">Loading...</span>
+                </div>
+                <button class="btn btn-outline-light btn-sm" onclick="location.href='/'">
+                    <i class="fas fa-home me-1"></i> Home
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <!-- Left Column - Sound Level & Controls -->
+            <div class="col-lg-4">
+                <!-- Sound Level Display -->
+                <div class="glass-card p-4 mb-4">
+                    <h4><i class="fas fa-wave-square me-2"></i>Live Sound Level</h4>
+                    <div class="text-center my-4">
+                        <div class="sound-level" id="currentSoundLevel">0 dB</div>
+                        <div class="text-muted">Current Level</div>
+                    </div>
+
+                    <!-- Visual Sound Level -->
+                    <div class="threshold-indicator mb-3" id="soundVisualizer">
+                        <div class="sound-bar" id="soundBar" style="height: 0%"></div>
+                        <div class="threshold-line" id="thresholdLine" style="bottom: 50%"></div>
+                    </div>
+
+                    <!-- Volume Wave Animation -->
+                    <div class="volume-wave justify-content-center mb-4" id="volumeWave">
+                        <!-- Generated dynamically -->
+                    </div>
+
+                    <!-- Peak Level -->
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <small class="text-muted">Threshold</small>
+                            <div id="thresholdValue" class="fw-bold">500 dB</div>
+                        </div>
+                        <div class="text-end">
+                            <small class="text-muted">Peak Today</small>
+                            <div id="peakLevel" class="fw-bold">0 dB</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Control Panel -->
+                <div class="glass-card p-4 mb-4">
+                    <h4><i class="fas fa-sliders-h me-2"></i>Controls</h4>
+
+                    <!-- Threshold Control -->
+                    <div class="mb-4">
+                        <label class="form-label">Alert Threshold: <span id="thresholdDisplay">500</span> dB</label>
+                        <input type="range" class="form-range" min="100" max="5000" step="50"
+                               value="500" id="thresholdSlider" oninput="updateThresholdDisplay(this.value)">
+                        <div class="d-flex justify-content-between text-sm">
+                            <span>Soft (100 dB)</span>
+                            <span>Loud (5000 dB)</span>
+                        </div>
+                        <button class="btn btn-glass w-100 mt-2" onclick="saveThreshold()">
+                            <i class="fas fa-save me-2"></i>Save Threshold
+                        </button>
+                    </div>
+
+                    <!-- Control Buttons -->
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <button class="btn btn-success control-btn w-100" id="startBtn" onclick="startMonitoring()">
+                                <i class="fas fa-play me-2"></i>Start
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button class="btn btn-danger control-btn w-100" id="stopBtn" onclick="stopMonitoring()">
+                                <i class="fas fa-stop me-2"></i>Stop
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button class="btn btn-warning control-btn w-100" onclick="testAlert()">
+                                <i class="fas fa-bell me-2"></i>Test Alert
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button class="btn btn-info control-btn w-100" onclick="recordNow()">
+                                <i class="fas fa-microphone me-2"></i>Record
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle Column - Chart & Alerts -->
+            <div class="col-lg-5">
+                <!-- Sound Chart -->
+                <div class="glass-card p-4 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="fas fa-chart-line me-2"></i>Sound History</h4>
+                        <button class="btn btn-glass btn-sm" onclick="refreshChart()">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                    <div class="chart-container">
+                        <img id="soundChart" src="" alt="Sound Chart" class="img-fluid"
+                             onerror="this.src=''">
+                        <div id="chartPlaceholder" class="text-center py-5 text-muted">
+                            <i class="fas fa-chart-bar fa-3x mb-3"></i>
+                            <p>Chart will appear when monitoring starts</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Alerts -->
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="fas fa-exclamation-triangle me-2"></i>Recent Alerts</h4>
+                        <span class="badge bg-danger" id="alertCount">0 alerts</span>
+                    </div>
+                    <div style="max-height: 300px; overflow-y: auto;">
+                        <div id="alertsList">
+                            <!-- Alerts will be loaded here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column - Logs & Recordings -->
+            <div class="col-lg-3">
+                <!-- Activity Log -->
+                <div class="glass-card p-4 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="fas fa-clipboard-list me-2"></i>Activity Log</h4>
+                        <button class="btn btn-glass btn-sm" onclick="refreshLogs()">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                    <div style="max-height: 250px; overflow-y: auto;">
+                        <div id="activityLog">
+                            <!-- Logs will be loaded here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Recordings -->
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="fas fa-microphone me-2"></i>Recordings</h4>
+                        <button class="btn btn-glass btn-sm" onclick="refreshRecordings()">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                    <div style="max-height: 250px; overflow-y: auto;">
+                        <div id="recordingsList">
+                            <!-- Recordings will be loaded here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- System Stats -->
+                <div class="glass-card p-4 mt-4">
+                    <h5><i class="fas fa-info-circle me-2"></i>System Info</h5>
+                    <div class="row">
+                        <div class="col-6">
+                            <small class="text-muted">Status</small>
+                            <div id="systemStatus">Loading...</div>
+                        </div>
+                        <div class="col-6">
+                            <small class="text-muted">Data Points</small>
+                            <div id="dataPoints">0</div>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <small class="text-muted">Last Updated</small>
+                            <div id="lastUpdatedTime">-</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Modal -->
+    <div class="modal fade" id="alertModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content bg-dark text-white">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title">
+                        <i class="fas fa-exclamation-triangle text-warning me-2"></i>
+                        New Alert!
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning" id="alertModalContent">
+                        <!-- Alert content will go here -->
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" onclick="refreshAlerts()">View Details</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // DOM Elements
+        const currentSoundLevel = document.getElementById('currentSoundLevel');
+        const soundBar = document.getElementById('soundBar');
+        const thresholdLine = document.getElementById('thresholdLine');
+        const thresholdValue = document.getElementById('thresholdValue');
+        const thresholdSlider = document.getElementById('thresholdSlider');
+        const thresholdDisplay = document.getElementById('thresholdDisplay');
+        const peakLevel = document.getElementById('peakLevel');
+        const soundChart = document.getElementById('soundChart');
+        const chartPlaceholder = document.getElementById('chartPlaceholder');
+        const alertsList = document.getElementById('alertsList');
+        const activityLog = document.getElementById('activityLog');
+        const recordingsList = document.getElementById('recordingsList');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const systemStatus = document.getElementById('systemStatus');
+        const dataPoints = document.getElementById('dataPoints');
+        const lastUpdatedTime = document.getElementById('lastUpdatedTime');
+        const alertCount = document.getElementById('alertCount');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const volumeWave = document.getElementById('volumeWave');
+
+        // State variables
+        let currentLevel = 0;
+        let maxLevel = 0;
+        let isMonitoringActive = false;
+        let updateInterval;
+        let alertModal = new bootstrap.Modal(document.getElementById('alertModal'));
+
+        // Initialize volume wave
+        function initVolumeWave() {
+            volumeWave.innerHTML = '';
+            for (let i = 0; i < 20; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'volume-bar';
+                bar.style.height = `${Math.random() * 100}%`;
+                bar.style.animationDelay = `${i * 0.1}s`;
+                volumeWave.appendChild(bar);
+            }
+        }
+
+        // Update volume wave animation
+        function updateVolumeWave(level) {
+            const bars = volumeWave.getElementsByClassName('volume-bar');
+            const intensity = Math.min(level / 5000, 1);
+
+            for (let i = 0; i < bars.length; i++) {
+                const randomFactor = 0.3 + Math.random() * 0.7;
+                const height = 30 + (intensity * 70 * randomFactor);
+                bars[i].style.height = `${height}%`;
+            }
+        }
+
+        // Update sound visualizer
+        function updateSoundVisualizer(level, threshold) {
+            // Calculate percentage (cap at 100%)
+            const percentage = Math.min((level / 5000) * 100, 100);
+            const thresholdPercentage = (threshold / 5000) * 100;
+
+            // Update sound bar
+            soundBar.style.height = `${percentage}%`;
+
+            // Update threshold line
+            thresholdLine.style.bottom = `${thresholdPercentage}%`;
+
+            // Change color based on level
+            if (level > threshold) {
+                soundBar.style.background = 'linear-gradient(to top, #ff4757, #ff6b81)';
+                soundBar.classList.add('alert-pulse');
+            } else {
+                soundBar.style.background = 'linear-gradient(to top, #00b09b, #96c93d)';
+                soundBar.classList.remove('alert-pulse');
+            }
+
+            // Update text display
+            currentSoundLevel.textContent = `${Math.round(level)} dB`;
+            currentSoundLevel.style.color = level > threshold ? '#ff4757' : '#2ed573';
+
+            // Update peak level
+            if (level > maxLevel) {
+                maxLevel = level;
+                peakLevel.textContent = `${Math.round(maxLevel)} dB`;
+            }
+
+            // Update volume wave
+            updateVolumeWave(level);
+        }
+
+        // Update threshold display
+        function updateThresholdDisplay(value) {
+            thresholdDisplay.textContent = value;
+        }
+
+        // Load system stats
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+
+                currentLevel = stats.current_level || 0;
+                maxLevel = stats.peak_level || 0;
+
+                updateSoundVisualizer(currentLevel, stats.threshold);
+
+                // Update controls
+                thresholdSlider.value = stats.threshold;
+                thresholdDisplay.textContent = stats.threshold;
+                thresholdValue.textContent = `${stats.threshold} dB`;
+                peakLevel.textContent = `${Math.round(maxLevel)} dB`;
+
+                // Update status
+                isMonitoringActive = stats.is_monitoring;
+                statusIndicator.className = `badge ${isMonitoringActive ? 'bg-success' : 'bg-danger'}`;
+                statusIndicator.textContent = isMonitoringActive ? 'Active' : 'Stopped';
+                systemStatus.textContent = stats.system_status;
+                dataPoints.textContent = stats.data_points;
+                lastUpdatedTime.textContent = stats.last_updated;
+
+                // Update button states
+                startBtn.disabled = isMonitoringActive;
+                stopBtn.disabled = !isMonitoringActive;
+
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+
+        // Load sound chart
+        async function loadChart() {
+            try {
+                const response = await fetch('/api/chart');
+                const data = await response.json();
+
+                if (data.chart) {
+                    soundChart.src = data.chart;
+                    soundChart.style.display = 'block';
+                    chartPlaceholder.style.display = 'none';
+                } else {
+                    soundChart.style.display = 'none';
+                    chartPlaceholder.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Error loading chart:', error);
+            }
+        }
+
+        // Load alerts
+        async function loadAlerts() {
+            try {
+                const response = await fetch('/api/alerts?limit=10');
+                const alerts = await response.json();
+
+                alertsList.innerHTML = '';
+                alertCount.textContent = `${alerts.length} alerts`;
+
+                if (alerts.length === 0) {
+                    alertsList.innerHTML = '<div class="text-center text-muted py-3">No alerts yet</div>';
+                    return;
+                }
+
+                alerts.forEach(alert => {
+                    const alertDiv = document.createElement('div');
+                    alertDiv.className = 'log-entry log-alert';
+                    alertDiv.innerHTML = `
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <strong>${alert.description}</strong>
+                                <div class="text-sm text-muted">${alert.timestamp}</div>
+                            </div>
+                            <div class="text-danger">${Math.round(alert.level)} dB</div>
+                        </div>
+                    `;
+                    alertsList.appendChild(alertDiv);
+                });
+
+            } catch (error) {
+                console.error('Error loading alerts:', error);
+            }
+        }
+
+        // Load activity logs
+        async function loadLogs() {
+            try {
+                const response = await fetch('/api/logs?limit=20');
+                const logs = await response.json();
+
+                activityLog.innerHTML = '';
+
+                if (logs.length === 0) {
+                    activityLog.innerHTML = '<div class="text-center text-muted py-3">No activity yet</div>';
+                    return;
+                }
+
+                logs.forEach(log => {
+                    const logDiv = document.createElement('div');
+                    let logClass = 'log-info';
+
+                    if (log.type === 'HIGH_SOUND') logClass = 'log-warning';
+                    if (log.type === 'ALERT') logClass = 'log-alert';
+
+                    logDiv.className = `log-entry ${logClass}`;
+                    logDiv.innerHTML = `
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <strong>${log.description}</strong>
+                                <div class="text-sm text-muted">${log.timestamp}</div>
+                            </div>
+                            ${log.level > 0 ? `<div class="text-muted">${Math.round(log.level)} dB</div>` : ''}
+                        </div>
+                    `;
+                    activityLog.appendChild(logDiv);
+                });
+
+            } catch (error) {
+                console.error('Error loading logs:', error);
+            }
+        }
+
+        // Load recordings
+        async function loadRecordings() {
+            try {
+                const response = await fetch('/api/recordings');
+                const recordings = await response.json();
+
+                recordingsList.innerHTML = '';
+
+                if (recordings.length === 0) {
+                    recordingsList.innerHTML = '<div class="text-center text-muted py-3">No recordings</div>';
+                    return;
+                }
+
+                recordings.forEach(rec => {
+                    const recDiv = document.createElement('div');
+                    recDiv.className = 'recording-item';
+                    recDiv.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="fas fa-file-audio text-info me-2"></i>
+                                <span>${rec.name}</span>
+                                <div class="text-sm text-muted">${rec.created}</div>
+                            </div>
+                            <span class="badge bg-secondary">${rec.size}</span>
+                        </div>
+                    `;
+                    recordingsList.appendChild(recDiv);
+                });
+
+            } catch (error) {
+                console.error('Error loading recordings:', error);
+            }
+        }
+
+        // Control functions
+        async function startMonitoring() {
+            try {
+                const response = await fetch('/api/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification('Monitoring started', 'success');
+                    loadStats();
+                } else {
+                    showNotification(result.message, 'warning');
+                }
+            } catch (error) {
+                showNotification('Failed to start monitoring', 'danger');
+            }
+        }
+
+        async function stopMonitoring() {
+            try {
+                const response = await fetch('/api/stop', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification('Monitoring stopped', 'info');
+                    loadStats();
+                }
+            } catch (error) {
+                showNotification('Failed to stop monitoring', 'danger');
+            }
+        }
+
+        async function saveThreshold() {
+            const threshold = parseInt(thresholdSlider.value);
+
+            try {
+                const response = await fetch('/api/threshold', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ threshold: threshold })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification(`Threshold set to ${threshold} dB`, 'success');
+                    loadStats();
+                } else {
+                    showNotification(result.message, 'warning');
+                }
+            } catch (error) {
+                showNotification('Failed to save threshold', 'danger');
+            }
+        }
+
+        async function testAlert() {
+            try {
+                const response = await fetch('/api/test_alert', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification('Test alert triggered', 'warning');
+                    loadAlerts();
+                    loadLogs();
+                }
+            } catch (error) {
+                showNotification('Failed to trigger test alert', 'danger');
+            }
+        }
+
+        async function recordNow() {
+            try {
+                const response = await fetch('/api/record', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification('Recording started', 'info');
+                    setTimeout(loadRecordings, 2000); // Wait for recording to finish
+                } else {
+                    showNotification(result.message, 'warning');
+                }
+            } catch (error) {
+                showNotification('Failed to start recording', 'danger');
+            }
+        }
+
+        // Refresh functions
+        function refreshChart() {
+            loadChart();
+            showNotification('Chart refreshed', 'info');
+        }
+
+        function refreshLogs() {
+            loadLogs();
+            showNotification('Logs refreshed', 'info');
+        }
+
+        function refreshAlerts() {
+            loadAlerts();
+            showNotification('Alerts refreshed', 'info');
+        }
+
+        function refreshRecordings() {
+            loadRecordings();
+            showNotification('Recordings refreshed', 'info');
+        }
+
+        function refreshAll() {
+            loadStats();
+            loadChart();
+            loadAlerts();
+            loadLogs();
+            loadRecordings();
+        }
+
+        // Notification function
+        function showNotification(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+            notification.style.cssText = `
+                top: 20px;
+                right: 20px;
+                z-index: 9999;
+                min-width: 300px;
+            `;
+            notification.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+
+            document.body.appendChild(notification);
+
+            // Remove after 3 seconds
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        // Initialize
+        function init() {
+            initVolumeWave();
+            refreshAll();
+
+            // Set up periodic updates
+            updateInterval = setInterval(() => {
+                if (isMonitoringActive) {
+                    loadStats();
+                }
+            }, 1000); // Update every second
+
+            // Update chart every 10 seconds
+            setInterval(() => {
+                if (isMonitoringActive) {
+                    loadChart();
+                }
+            }, 10000);
+
+            // Update logs every 30 seconds
+            setInterval(() => {
+                refreshAll();
+            }, 30000);
+        }
+
+        // Start when page loads
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
